@@ -122,7 +122,9 @@ Notes with a picture property show up as cards with their picture. Notes without
 
 ### Edit mode (experimental)
 
-Turn on **Display → Edit mode (experimental)** and pick a note in Starfield or Emergence: a card opens below it, in the middle of the map, holding Obsidian's own editor, with Live Preview, links and properties. Changes save to the note as you type, and the map stays all around you. Its settings, under the same switch, can move the editor to the left side, give it the map's dark or light colors, set how much of the map shows through, and show small previews of each galaxy's hub note in Starfield. ⌘-click (Ctrl-click) a note to open a second editor on the right.
+Turn on **Display → Edit mode (experimental)** and pick a note in Starfield or Emergence: a card opens below it, in the middle of the map, holding Obsidian's own editor, with Live Preview, links and properties. Changes save to the note as you type, and the map stays all around you. Its settings, under the same switch, can move the editor to the left side, give it the map's dark or light colors, set how much of the map shows through, and show small previews of each galaxy's hub note in Starfield. ⌘-click (Ctrl-click) a note to open a second editor on the right. Links you click inside an editor stay on the map, and the side editors tuck away to a tab on their edge.
+
+With Edit mode on or off, the map follows as you write: add or remove a link in a note and, once it saves, the link draws or fades on the map and the levels update. New notes, renames and collections still wait for a rescan.
 
 ### Linear Calendar
 
