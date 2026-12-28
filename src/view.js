@@ -108,7 +108,7 @@ export async function mountInto(owner, el, opts) {
   const root = el.createDiv({ cls: "ivm" });
   buildUI(root, UI);
   const stale = root.querySelector("header").createEl("button", { cls: "chip ivm-stale", text: "↻ Notes changed · rescan" });
-  stale.hidden = !plugin.dirty; stale.dataset.count = String(plugin.changed ? plugin.changed.size : 0);
+  stale.hidden = !!opts.embed || !plugin.dirty; stale.dataset.count = String(plugin.changed ? plugin.changed.size : 0);
   stale.addEventListener("click", () => { void plugin.rescan(); });
   owner.staleBtn = stale;
   if (owner.mapEvents) owner.removeChild(owner.mapEvents);
@@ -119,6 +119,7 @@ export async function mountInto(owner, el, opts) {
     return normalizePath(d ? `${d}/${SAVED_NAME}` : SAVED_NAME); };
   const map = mountMap(root, D, {
     store: opts.store || plugin.store,
+    embed: !!opts.embed,
     isActive: opts.isActive,
     registerDomEvent: (target, type, fn, o) => events.registerDomEvent(target, type, fn, o),
     openNote: opts.openNote,
@@ -156,7 +157,7 @@ export async function mountInto(owner, el, opts) {
       if (!dir) return null;
       plugin.settings.viewsFolder = dir; await plugin.saveSettings(); return dir; },
     readSaved: async () => { const f = app.vault.getAbstractFileByPath(savedPath()); return f instanceof TFile ? await app.vault.read(f) : null; },
-    writeSaved: async text => {
+    writeSaved: async text => { if (opts.embed) return null;   // a map embedded in a note reads the views file, never writes it
       const path = savedPath(); if (!path) return null;
       const dir = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
       if (dir && !app.vault.getAbstractFileByPath(dir)) await app.vault.createFolder(dir);
@@ -208,6 +209,7 @@ export async function mountInto(owner, el, opts) {
         for (const l of [...(c.links || []), ...(c.embeds || [])]) { if (!counts(l)) continue; const q = res(l.link); if (q) L.push([q, 0]); }
         for (const l of c.frontmatterLinks || []) { const k = String(l.key || "").split(".")[0].toLowerCase(); if (CL.includes(k)) continue; const q = res(l.link); if (q) L.push([q, UP.includes(k) ? 1 : RL.includes(k) ? 4 : 5]); }
         cb(f.path, L); })); },
+    onMove: cb => { events.registerEvent(app.vault.on("rename", (f, old) => { if (f instanceof TFile && f.extension === "md" && old) cb(old, f.path); })); },   // a note moved or renamed: the map moves it live
     activePath: () => { const f = app.workspace.getActiveFile(); return f ? f.path : null; },
     debug: (owner.debug = {}),
   });

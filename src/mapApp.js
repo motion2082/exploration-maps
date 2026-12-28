@@ -1,7 +1,7 @@
 /* Exploration Maps: the map itself. Ported from the standalone HTML map (index.html) with its logic intact:
    the page's code runs inside the plugin's view, scoped to `root`, with Obsidian handling storage, events and notes. */
 import { Platform, sanitizeHTMLToDom, setIcon } from "obsidian";
-import { parseDay } from "./scan.js";
+import { moveNode, parseDay } from "./scan.js";
 
 export const VIEWS_ON = ["emergence", "spacetime", "gravity", "stars", "sense", "chord", "quincunx", "shelf", "tree", "treemap", "skyline", "planet", "lincal", "spiral", "lifeline", "posters", "builder", "graph", "mosaic", "people", "ideaverse"];   // Space-Time, the domes and Chord are reached through ⋯ → Experimental; ARC stays in the lab
 
@@ -160,6 +160,7 @@ function computeFocus(){
 // everything under it) and "<folder>/." for the notes sitting directly in a folder that also has subfolders.
 const DIRN = new Array(n);   // each note's folder path
 const FT = new Map();        // folder path → {path, name, kids:[paths], direct, total}
+function ftBuild(){ FT.clear();
 for (let i=0;i<n;i++) { const d = N[i]; if (d.archive || !FOLD.includes(d.ace)) { DIRN[i] = null; continue; }
   const dir = d.path.includes("/") ? d.path.slice(0, d.path.lastIndexOf("/")) : d.ace; DIRN[i] = dir;
   const parts = dir.split("/"); let p = "";
@@ -167,7 +168,8 @@ for (let i=0;i<n;i++) { const d = N[i]; if (d.archive || !FOLD.includes(d.ace)) 
     if (!FT.has(p)) { FT.set(p, {path: p, name: parts[j], kids: [], direct: 0, total: 0}); if (parent) FT.get(parent).kids.push(p); }
     FT.get(p).total++; }
   FT.get(dir).direct++; }
-for (const f of FT.values()) f.kids.sort((a, b) => FT.get(a).name.localeCompare(FT.get(b).name, undefined, {sensitivity: "base", numeric: true}));   // A–Z
+for (const f of FT.values()) f.kids.sort((a, b) => FT.get(a).name.localeCompare(FT.get(b).name, undefined, {sensitivity: "base", numeric: true})); }   // A–Z
+ftBuild();
 const subHid = new Uint8Array(n);
 function subCompute(){ subHid.fill(0); if (!subOff.size) return;
   for (let i=0;i<n;i++) { const dir = DIRN[i]; if (!dir) continue;
@@ -866,7 +868,8 @@ function senseRules(d, why){   // returns [x, y] in −1…1; `why` collects the
   if (/\b(spark|freewrite|journal|musing|thought)\b/i.test(ti)) add("y", -.3, "a spark or freewrite");
   return [Math.tanh(x), Math.tanh(y)];
 }
-for (let i=0;i<n;i++) { const [x, y] = senseRules(N[i]); SXR[2*i] = x; SXR[2*i+1] = y; }
+const sensePut = i => { const [x, y] = senseRules(N[i]); SXR[2*i] = x; SXR[2*i+1] = y; };
+for (let i=0;i<n;i++) sensePut(i);
 // the one-time AI pass (ideaverse-sense-ai.js, keyed by path): notes it never saw (added since) fall back to the rules
 const SAI = null;
 let aiCount = 0;
@@ -922,8 +925,8 @@ function senseLabels(){
   const put = (t, x, y, font, col, align) => { ctx.font = font; ctx.textAlign = align || "center"; ctx.fillStyle = col; ctx.strokeText(t, x, y); ctx.fillText(t, x, y); };
   const ax = `500 12px ${css.mono}`;
   ctx.textBaseline = "middle";
-  put("REFLECTION", cx - R - 10, cy, ax, css.muted, "right"); put("EXPRESSION", cx + R + 10, cy, ax, css.muted, "left");
-  put("TOP-DOWN", cx, cy - R - 16, ax, css.muted); put("BOTTOM-UP", cx, cy + R + 16, ax, css.muted);
+  put("TAKING IN", cx - R - 10, cy, ax, css.muted, "right"); put("PUTTING OUT", cx + R + 10, cy, ax, css.muted, "left");
+  put("STRUCTURED", cx, cy - R - 16, ax, css.muted); put("LOOSE", cx, cy + R + 16, ax, css.muted);
   // archetype names, with the share of notes in view (and, while the timeline runs, the share of the last 90 days)
   const all = [0,0,0,0], recent = [0,0,0,0]; let ta = 0, tr = 0;
   for (let i=0;i<n;i++) { if (!VV(i)) continue; const qd = quadOf(i); all[qd]++; ta++; if (senseT != null && TV[i] > senseT - SENSE_WIN) { recent[qd]++; tr++; } }
@@ -1212,14 +1215,15 @@ function tmTag(i){ const ts = N[i].tags; if (!ts || !ts.length) return TMOFF.has
 tagHide = { on: () => { if (!HASTAGS || !TMOFF.size) return false; try { const v = curV(); return (v === "treemap" && tmBy === "tags") || (v === "shelf" && shelfSort === "tag") || (v === "chord" && chordBy === "tags"); } catch (e) { return false; /* still starting up */ } }, hid: i => tmTag(i) == null };
 const tagOf = i => tmTag(i) || "", tagTop = i => tagOf(i).split("/")[0], tagSub = i => tagOf(i).split("/")[1] || "";
 let chordBy = ["time", "tags"].includes(pref("iv-chordby", "folders")) && (pref("iv-chordby", "folders") !== "tags" || HASTAGS) ? pref("iv-chordby", "folders") : "folders";   // Chord, Corona and Tesla: arcs by folder, or by year (clockwise from 12 o'clock)
-const CHCAT_F = (() => {
+const chFolderCats = () => {
   const by = new Map(); const key = d => d.archive ? "x/z archive" : d.sub || d.ace;
   for (const d of N) by.set(key(d), (by.get(key(d)) || 0) + 1);
   const name = d => { const k_ = key(d); return d.archive || by.get(k_) >= 60 ? k_ : `${d.ace} · other`; };
   const cats = new Map(); N.forEach((d,i) => { const nm = name(d); if (!cats.has(nm)) cats.set(nm, {name:nm, ace: d.archive ? "x" : d.ace, ids:[]}); cats.get(nm).ids.push(i); });
   const order = ["+","Atlas","Calendar","Efforts","x"], list = [...cats.values()].sort((a,b) => order.indexOf(a.ace) - order.indexOf(b.ace) || (a.name.endsWith("· other") - b.name.endsWith("· other")) || b.ids.length - a.ids.length);
   list.forEach((c, j) => { c.id = j; c.short = c.name === "x/z archive" ? c.name : c.name === "+" ? "+" : c.name === "+ · other" ? "+ · other" : c.name.includes(" · other") ? c.name : c.name.split("/").pop(); });
-  return list; })();
+  return list; };
+let CHCAT_F = chFolderCats();
 const CHCAT_T = (() => {   // one arc a year, oldest first; undated notes at the end
   const ys = new Map(); N.forEach((d, i) => { const y = isNaN(TV[i]) ? "No date" : String(new Date(TV[i]).getUTCFullYear()); if (!ys.has(y)) ys.set(y, []); ys.get(y).push(i); });
   const keys = [...ys.keys()].sort((a, b) => (a === "No date") - (b === "No date") || a.localeCompare(b)), nums = keys.filter(k => k !== "No date").map(Number), y0 = Math.min(...nums), y1 = Math.max(...nums);
@@ -3064,7 +3068,7 @@ function fitTarget0(){ const pad = 56;
     return {k: kk, tx: lc + vw/2 - (b.x0 + bw/2)*kk, ty: H/2 - (b.y0 + bh/2)*kk}; }
   if (csphOn()) { const vw = W - (isPhone() ? 0 : sideW()); return {k: .4*Math.min(vw, H)/(CS_R*1.08), tx: vw/2, ty: H/2}; }
   if (domeOn()) { const vw = W - (isPhone() ? 0 : sideW()); return {k: Math.max(vw, H*1.2)/2/(DF_*Math.tan(52*Math.PI/180)), tx: vw/2, ty: H/2}; }   // about a 104° view
-  if (view === "sense") { const phone = isPhone(), lc = leftCol(), tb = phone ? 58 : 16, pb = phone ? 70 : 16, vw = W - sideW() - lc;   // desktop: the bars live in a left column
+  if (view === "sense") { const phone = isPhone() && !host.embed, lc = leftCol(), tb = phone ? 58 : 16, pb = phone ? 70 : 16, vw = W - sideW() - lc;   // desktop: the bars live in a left column
     const kk = Math.min((vw - pad)/(2*SR0*1.08 + 300), (H - tb - pb - 150)/(2*SR0*1.08));   // 150 px for the archetype names above and below
     return {k:kk, tx: lc + vw/2 - SC_.x*kk, ty: (tb + H - pb)/2 - SC_.y*kk}; }
   if (view === "stars") { const lc = leftCol(), vw = W - lc; let x0 = UB.x0, x1 = UB.x1, y0 = UB.y0, y1 = UB.y1;
@@ -4756,6 +4760,26 @@ function drawLive(){ if (!LIVE.links.length && !LIVE.rings.length) return; const
   ctx.globalAlpha = 1; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
   draw(); }   // keep drawing until the last flare fades
 if (host.onLinks) host.onLinks((p_, list) => liveLinks(p_, list));
+// a note moved or renamed (from Nick's 0.8.175): its path, folder and name change in place and the map glides it to its new spot, no rescan.
+// Everything worked out from the folder follows. Renaming a folder moves many notes at once, so the map is laid out once for the lot.
+// A new top-level folder has no column or color until a rescan: until then its notes keep their place.
+let moveT = 0; const MOVED = new Set();
+function liveMove(oldP, newP){ const i = PIDX.get(oldP); if (i == null || dead || PIDX.has(newP)) return; const d = N[i], ace = d.ace, sub_ = d.sub;
+  PIDX.delete(oldP); PIDX.set(newP, i); moveNode(d, newP); if (!d.archive && d.ace !== "(root)" && !FOLD.includes(d.ace)) { d.ace = ace; d.sub = sub_; }
+  lowered[i] = d.title.toLowerCase(); FMC.delete(i);
+  sensePut(i); if (!(SAI && SAI.notes[newP])) { SXA[2*i] = SXR[2*i]; SXA[2*i+1] = SXR[2*i+1]; }
+  { const [st, why] = arcStage(d, i); ARS[i] = st; ARW[i] = why; }
+  if (EMO && EMO.has(oldP)) { EMO.set(newP, EMO.get(oldP)); EMO.delete(oldP); }
+  if (MOCSEL.includes(oldP)) { MOCSEL = MOCSEL.map(p => p === oldP ? newP : p); save("iv-mocs", MOCSEL); }
+  if (shelfHi.includes(oldP)) { shelfHi = shelfHi.map(p => p === oldP ? newP : p); save("iv-shelfhi", shelfHi); }
+  for (const o of Object.values(EDS)) if (o.path === oldP) { o.path = newP; o.el.querySelector(".cardt").textContent = d.title; o.tabSync(); }
+  MOVED.add(i); win.clearTimeout(moveT); moveT = win.setTimeout(moveFlush, 60); }
+function moveFlush(){ if (dead) return; const was = new Set(MOVED); MOVED.clear();
+  ftBuild(); subCompute(); emoBuild(); CHCAT_F = chFolderCats(); chSetCats(); hiCache = null; starsDirty = true; glowKey = "";
+  if (!$("#foldpop").hidden) renderFoldList();
+  relayout(true, false, () => ({ k, tx, ty }));   // the camera holds still; the note flies
+  if (was.has(sel)) win.setTimeout(() => { if (dead || !was.has(sel)) return; const st0 = drawer.scrollTop; LIVEQ = true; try { select(sel, true); } finally { LIVEQ = false; } drawer.scrollTop = st0; }, 820); }   // the panel shows the new path once it lands
+if (host.onMove) host.onMove((a, b) => liveMove(a, b));
 
 // ---------- saved views: the whole state of the map (view, axis, filters, focus, note, camera) under a name ----------
 // Kept in this browser; "Export file" writes ideaverse-views.js, which the page also reads from its folder (file over app).
@@ -5146,8 +5170,10 @@ const loadSavedText = (txt, fromSync) => { if (dead) return;
     else if (Object.keys(EMOF).length && !fromSync) nv++;   // assigned before the file had them: write them back
     if (Array.isArray(o.groups)) { const have = new Set(o.groups.map(g => g.name)); vgroups = fromSync ? o.groups : o.groups.concat(vgroups.filter(g => !have.has(g.name))); save("iv-vgroups", vgroups); }
     save("iv-views", views); save("iv-tours", tours); renderViewList(); renderTourList(); syncFolderBtn(); if (nv || nt) writeSaved(); } catch { /* not valid JSON (or half-synced): leave both as they are */ } };
-if (host.readSaved && host.savedFolder()) void host.readSaved().then(txt => loadSavedText(txt, false));
+const savedReady = host.readSaved && host.savedFolder() ? host.readSaved().then(txt => loadSavedText(txt, false)).catch(() => {}) : Promise.resolve();
 if (host.onSavedChange) host.onSavedChange(txt => loadSavedText(txt, true));
+// in a note, saving views, recording tours and Edit mode are left to the main map
+if (host.embed) for (const s of ["#viewms", "#tourms", ".editm", ".editopts"]) { const el = $(s); if (el) el.classList.add("ivm-noembed"); }
 // every popover stays inside the map: when one opens, nudge it sideways if it would spill past either edge
 function placePop(el){ el.setCssProps({ "--popx": "0px" }); const R = root.getBoundingClientRect(), r = el.getBoundingClientRect();
   let dx = 0; if (r.right > R.right - 8) dx = R.right - 8 - r.right; if (r.left + dx < R.left + 8) dx = R.left + 8 - r.left;
@@ -5956,6 +5982,9 @@ return {
     win.clearTimeout(senseTimer); win.clearTimeout(pTimer); driftStop(); tip.remove(); },
   openNote(path){ const i = PIDX.get(path); if (i != null) navTo(i); },
   follow(path){ followPath(path); },
+  // a map embedded in a note: show a saved view by name, fitted to the embed's own size rather than the saved zoom
+  async showSaved(name){ await savedReady; if (dead) return false; const q_ = String(name).trim().toLowerCase(), v = views.find(x => x.name.toLowerCase() === q_);
+    if (!v) return false; win.setTimeout(() => { if (!dead) applySaved({ ...v, cam: null }); }, 60); return true; },
   // a base re-sends its notes whenever anything in the vault changes; only a different set of notes refits the view,
   // so zooming in isn't undone a second later
   // a base's notes: the order doesn't matter (a re-sort, or a note touched when it opens, keeps the view where it is); the camera refits only when the set of notes changes a lot

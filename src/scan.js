@@ -61,6 +61,12 @@ export const DEFAULTS = {
   senseFolders: { journal: ["Calendar"], inbox: ["+"], sources: ["Atlas/Sources", "Clippings", "Readwise"], library: ["Atlas"], projects: ["Efforts"] },
 };
 
+/** A note moved or renamed: its path, name and folder, changed in place (the same fields the scan sets). */
+export function moveNode(d, path) {
+  const parts = path.split("/"); if (d.title === stem(d.path)) d.title = stem(path);
+  d.path = path; if (d.archive) return;   // the archive is one layer, whatever the folder
+  d.ace = parts.length > 1 ? parts[0] : "(root)"; d.sub = parts.length > 2 ? parts.slice(0, 2).join("/") : parts[0];
+}
 const under = (rel, prefixes) => prefixes.some(p => p && (rel === p || rel.startsWith(p + "/")));
 const base = p => p.slice(p.lastIndexOf("/") + 1);
 const stem = p => { const b = base(p), d = b.lastIndexOf("."); return d > 0 ? b.slice(0, d) : b; };

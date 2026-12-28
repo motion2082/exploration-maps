@@ -2,8 +2,9 @@ import { Plugin, TFile, normalizePath } from "obsidian";
 import { MapView, VIEW_TYPE } from "./view.js";
 import { GardenView, GARDEN_VIEW } from "./garden.js";
 import { registerBases } from "./bases.js";
+import { registerEmbeds } from "./embed.js";
 import { MapsSettingTab, detectDefaults } from "./settings.js";
-import { DEFAULTS, EXTRACT_VERSION, scanVault } from "./scan.js";
+import { DEFAULTS, EXTRACT_VERSION, moveNode, scanVault } from "./scan.js";
 
 export default class IdeaverseMapsPlugin extends Plugin {
   async onload() {
@@ -28,6 +29,7 @@ export default class IdeaverseMapsPlugin extends Plugin {
     this.addCommand({ id: "garden", name: "Open Garden", callback: () => { void this.openGarden(); } });
     this.addSettingTab(new MapsSettingTab(this.app, this));
     registerBases(this);   // the map as a view inside any base (Obsidian 1.10+)
+    registerEmbeds(this);   // a map inside a note: an exploration-map code block
 
     // offer a rescan when notes change (watched only once the vault has loaded, so startup doesn't count)
     this.app.workspace.onLayoutReady(() => {
@@ -35,7 +37,10 @@ export default class IdeaverseMapsPlugin extends Plugin {
       this.registerEvent(this.app.vault.on("modify", mark));
       this.registerEvent(this.app.vault.on("create", mark));
       this.registerEvent(this.app.vault.on("delete", mark));
-      this.registerEvent(this.app.vault.on("rename", (file, oldPath) => { mark(file); if (oldPath) this.setDirty(oldPath); }));
+      this.registerEvent(this.app.vault.on("rename", (file, oldPath) => {
+        if (!(file instanceof TFile) || file.extension !== "md") { if (oldPath) this.setDirty(oldPath); return; }
+        const d = this.graph && this.graph.nodes.find(x => x.path === oldPath); if (d) moveNode(d, file.path);   // open maps move it themselves; a map opened later starts from here
+        mark(file); }));
       // after an update, a base that was already open still runs the map from the old version: redraw it with this one
       for (const leaf of this.app.workspace.getLeavesOfType("bases")) {
         const old = leaf.view && leaf.view.containerEl && leaf.view.containerEl.querySelector(".ivm-bases");
